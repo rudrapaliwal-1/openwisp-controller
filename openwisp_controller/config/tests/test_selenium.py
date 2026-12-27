@@ -1,5 +1,4 @@
 import os
-import time
 
 from django.contrib.auth.models import Group, Permission
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -280,6 +279,16 @@ class TestDeviceAdmin(
         config_backend_select.select_by_visible_text("OpenWISP Firmware 1.x")
         self.wait_for_invisibility(By.XPATH, f'//*[@value="{template.id}"]')
 
+    def _confirm_force_delete(self):
+        self.wait_for_visibility(
+            By.CSS_SELECTOR, "#deactivating-warning .messagelist .warning p"
+        )
+        self.find_element(By.ID, "warning-ack").click()
+        self.wait_for_invisibility(By.ID, "deactivating-warning")
+        self.find_element(
+            By.CSS_SELECTOR, '#delete-confirm-container input[type="submit"]'
+        ).click()
+
     def test_force_delete_device_with_deactivating_config(self):
         self._create_template(default=True)
         config = self._create_config(organization=self._get_org())
@@ -316,19 +325,7 @@ class TestDeviceAdmin(
         self.find_elements(
             by=By.CSS_SELECTOR, value="a.deletelink", wait_for="presence"
         )[-1].click()
-        self.wait_for_visibility(
-            By.CSS_SELECTOR, "#deactivating-warning .messagelist .warning p"
-        )
-        self.find_element(by=By.CSS_SELECTOR, value="#warning-ack").click()
-        # After accepting the warning, we need to wait for the animation
-        # to complete before trying to interact with the button,
-        # otherwise the test may fail due to the button not being fully
-        # visible or clickable yet.
-        time.sleep(1)
-        delete_confirm = self.find_element(
-            By.CSS_SELECTOR, 'form[method="post"] input[type="submit"]'
-        )
-        delete_confirm.click()
+        self._confirm_force_delete()
         self.assertEqual(Device.objects.count(), 0)
 
     def test_force_delete_multiple_devices_with_deactivating_config(self):
@@ -353,19 +350,7 @@ class TestDeviceAdmin(
         self.find_element(
             by=By.CSS_SELECTOR, value='button[type="submit"][name="index"][value="0"]'
         ).click()
-        self.wait_for_visibility(
-            By.CSS_SELECTOR, "#deactivating-warning .messagelist .warning p"
-        )
-        self.find_element(by=By.CSS_SELECTOR, value="#warning-ack").click()
-        # After accepting the warning, we need to wait for the animation
-        # to complete before trying to interact with the button,
-        # otherwise the test may fail due to the button not being fully
-        # visible or clickable yet.
-        time.sleep(1)
-        delete_confirm = self.find_element(
-            By.CSS_SELECTOR, 'form[method="post"] input[type="submit"]'
-        )
-        delete_confirm.click()
+        self._confirm_force_delete()
         self.assertEqual(Device.objects.count(), 0)
 
     def test_add_remove_templates(self):
@@ -373,9 +358,6 @@ class TestDeviceAdmin(
         config = self._create_config(organization=self._get_org())
         device = config.device
         self.login()
-        # sometimes the url fetching in js gives unauthorized error
-        # so we add a wait to allow login to complete
-        time.sleep(2)
 
         with self.subTest("Template should be added"):
             self._update_template(device.id, templates=[template])
